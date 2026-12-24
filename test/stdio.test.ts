@@ -43,8 +43,20 @@ const env = (extra: Record<string, string> = {}): Record<string, string> => ({
   RECEIPTS_DB: db,
   ...extra,
 });
-const run = (args: string[], extra: Record<string, string> = {}) =>
-  spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: env(extra), cwd: dir });
+/**
+ * Node 22 still marks node:sqlite experimental and says so on stderr once the
+ * module is loaded. That is Node talking, not the server, so it is cut here
+ * to keep the assertions about what the server itself prints exact.
+ */
+const withoutNodeWarnings = (stderr: string): string =>
+  stderr
+    .split("\n")
+    .filter((line) => !/^\(node:\d+\) ExperimentalWarning: SQLite/.test(line) && !line.startsWith("(Use `node --trace-warnings"))
+    .join("\n");
+const run = (args: string[], extra: Record<string, string> = {}) => {
+  const result = spawnSync(process.execPath, [BIN, ...args], { encoding: "utf8", env: env(extra), cwd: dir });
+  return { status: result.status, stdout: result.stdout, stderr: withoutNodeWarnings(result.stderr) };
+};
 
 async function connect(mode: (typeof ERAS)[number]["mode"]): Promise<Client> {
   const client = new Client({ name: "stdio-test", version: "0" }, { versionNegotiation: { mode } });
