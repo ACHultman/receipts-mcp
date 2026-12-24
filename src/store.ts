@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, join } from "node:path";
+import { dirname, isAbsolute, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { localDate } from "./dates.js";
@@ -78,16 +78,31 @@ const SELECT = `
 /**
  * Where the ledger lives: $RECEIPTS_DB if set, otherwise the XDG data
  * directory (%LOCALAPPDATA% on Windows), under receipts/ledger.db.
+ *
+ * A leading "~" in RECEIPTS_DB is expanded, because MCP client configs pass
+ * env values through without a shell. XDG_DATA_HOME is ignored unless it is
+ * an absolute path, as the XDG spec requires; an empty or relative value
+ * would otherwise put the ledger in whatever directory the client started in.
  */
 export function defaultDbPath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
 ): string {
-  if (env.RECEIPTS_DB) return env.RECEIPTS_DB;
+  const explicit = env.RECEIPTS_DB;
+  if (explicit) {
+    if (explicit.startsWith("~/") || (platform === "win32" && explicit.startsWith("~\\"))) {
+      return join(home, explicit.slice(2));
+    }
+    return explicit;
+  }
+  const xdg = env.XDG_DATA_HOME;
   const base =
-    env.XDG_DATA_HOME ??
-    (platform === "win32" && env.LOCALAPPDATA ? env.LOCALAPPDATA : join(home, ".local", "share"));
+    xdg && isAbsolute(xdg)
+      ? xdg
+      : platform === "win32" && env.LOCALAPPDATA
+        ? env.LOCALAPPDATA
+        : join(home, ".local", "share");
   return join(base, "receipts", "ledger.db");
 }
 
@@ -110,18 +125,25 @@ export class Store {
   }
 
   #migrate(): void {
-    const row = this.#db.prepare("PRAGMA user_version").get();
-    const version = Number(row?.user_version ?? 0);
-    if (version === SCHEMA_VERSION) return;
-    if (version !== 0) {
-      throw new LedgerError(
-        `Ledger at ${this.path} has schema version ${version}; this build understands ${SCHEMA_VERSION}. Upgrade receipts-mcp.`,
-      );
-    }
+    if (this.#schemaVersion() === SCHEMA_VERSION) return;
+    // Look again once the write lock is held. Two clients starting against a
+    // new file both see version 0 here, and the second must not create the
+    // tables a second time.
     this.#transaction(() => {
+      const version = this.#schemaVersion();
+      if (version === SCHEMA_VERSION) return;
+      if (version !== 0) {
+        throw new LedgerError(
+          `Ledger at ${this.path} has schema version ${version}; this build understands ${SCHEMA_VERSION}. Upgrade receipts-mcp.`,
+        );
+      }
       this.#db.exec(SCHEMA);
       this.#db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
     });
+  }
+
+  #schemaVersion(): number {
+    return Number(this.#db.prepare("PRAGMA user_version").get()?.user_version ?? 0);
   }
 
   #transaction<T>(work: () => T): T {

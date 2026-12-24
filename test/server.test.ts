@@ -78,6 +78,19 @@ describe("handshake", () => {
     expect(byName.scorecard?.annotations?.readOnlyHint).toBe(true);
     expect(byName.predict?.inputSchema.required).toEqual(["claim", "probability", "resolve_by", "who"]);
   });
+
+  it("declares in the schema every limit the handlers enforce", async () => {
+    const { tools } = await client.listTools();
+    const props = (name: string) =>
+      tools.find((t) => t.name === name)?.inputSchema.properties as Record<string, Record<string, unknown>>;
+    expect(props("predict").claim).toMatchObject({ minLength: 1, maxLength: 500 });
+    expect(props("predict").probability).toMatchObject({ exclusiveMinimum: 0, exclusiveMaximum: 1 });
+    expect(props("predict").tags).toMatchObject({ maxItems: 8, items: { maxLength: 64 } });
+    expect(props("resolve").note).toMatchObject({ maxLength: 1000 });
+    expect(props("list_predictions").tag).toMatchObject({ maxLength: 64 });
+    expect(props("scorecard").tag).toMatchObject({ maxLength: 64 });
+    for (const tool of tools) expect(tool.inputSchema.additionalProperties).toBe(false);
+  });
 });
 
 describe("predict", () => {
@@ -138,10 +151,37 @@ describe("predict", () => {
 
   it("rejects empty and rambling claims, bad tags, and bad who", async () => {
     expect(text(await predict({ claim: "   " }))).toMatch(/claim is empty/);
-    expect(text(await predict({ claim: "x".repeat(501) }))).toMatch(/keep it under 500/);
+    expect(text(await predict({ claim: "" }))).toMatch(/claim is empty/);
+    expect(text(await predict({ claim: "x".repeat(501) }))).toMatch(
+      /The claim is 501 characters; the limit is 500\. One sentence is plenty\./,
+    );
+    expect(text(await predict({ tags: ["x".repeat(65)] }))).toMatch(/A tag is at most 32 characters/);
+    expect(text(await predict({ tags: ["x".repeat(33)] }))).toMatch(/won't work/);
     expect(text(await predict({ tags: ["has space"] }))).toMatch(/Tag "has space" won't work/);
     expect(text(await predict({ tags: Array.from({ length: 9 }, (_, i) => `t${i}`) }))).toMatch(/At most 8 tags/);
     expect((await predict({ who: "adam" })).isError).toBe(true);
+    expect(store.all()).toEqual([]);
+  });
+
+  it("accepts a claim and tags at exactly the limit", async () => {
+    const result = await predict({
+      claim: "x".repeat(500),
+      tags: Array.from({ length: 8 }, (_, i) => `t${i}`),
+    });
+    expect(result.isError).toBeFalsy();
+  });
+
+  it("keeps a claim on one line", async () => {
+    const result = await predict({ claim: "  The migration\n is done\t by   Friday \n" });
+    expect((result.structuredContent?.prediction as { claim: string }).claim).toBe(
+      "The migration is done by Friday",
+    );
+  });
+
+  it("rejects a misspelled parameter instead of dropping it", async () => {
+    const result = await predict({ tag: "estimates" });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toMatch(/Unrecognized key: "tag"/);
     expect(store.all()).toEqual([]);
   });
 });
@@ -185,6 +225,14 @@ describe("resolve", () => {
 
     expect((await call("resolve", { id: 1, outcome: "maybe" })).isError).toBe(true);
     expect((await call("resolve", { id: 1, outcome: true })).isError).toBe(true);
+  });
+
+  it("caps the note in the schema and says by how much it is over", async () => {
+    const long = await call("resolve", { id: 1, outcome: "true", note: "x".repeat(1001) });
+    expect(long.isError).toBe(true);
+    expect(text(long)).toMatch(/The note is 1001 characters; the limit is 1000\./);
+    expect(store.get(1)?.outcome).toBeNull();
+    expect((await call("resolve", { id: 1, outcome: "true", note: "x".repeat(1000) })).isError).toBeFalsy();
   });
 
   it("amends when asked", async () => {

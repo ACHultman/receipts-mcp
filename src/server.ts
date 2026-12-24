@@ -11,6 +11,28 @@ const MAX_CLAIM = 500;
 const MAX_NOTE = 1000;
 const MAX_TAGS = 8;
 const TAG = /^[a-z0-9][a-z0-9_-]{0,31}$/;
+/** A tag as sent: 32 characters once trimmed, with room for a leading "#" and stray spaces. */
+const MAX_RAW_TAG = 64;
+
+// The limits are declared in the input schemas, so a client can see them
+// before it trips over them. The SDK answers a schema failure with an
+// isError result built from these messages, which is why they are sentences.
+const EMPTY_CLAIM = "The claim is empty. Say what you think will happen.";
+const SCALE = "Probability is a number between 0 and 1, so 90% is 0.9.";
+
+function probabilityMessage(issue: { input?: unknown }): string {
+  if (issue.input !== 0 && issue.input !== 1) return SCALE;
+  const nearest = issue.input === 1 ? 0.99 : 0.01;
+  return `Probability must be strictly between 0 and 1. Certainty isn't a forecast; ${nearest} at least admits you could be wrong.`;
+}
+
+const lengthOf = (input: unknown): number =>
+  typeof input === "string" || Array.isArray(input) ? input.length : 0;
+
+const LONG_TAG = "A tag is at most 32 characters.";
+
+const tagFilter = (description: string) =>
+  z.string().max(MAX_RAW_TAG, LONG_TAG).optional().describe(description);
 
 const INSTRUCTIONS = [
   "receipts is a prediction ledger. When the user states a checkable forecast that a decision rests on",
@@ -149,7 +171,6 @@ function guard<A>(handler: (args: A) => CallToolResult): (args: A) => CallToolRe
 
 function normalizeTags(raw: readonly string[] | undefined): string[] {
   const tags = [...new Set((raw ?? []).map((tag) => tag.trim().toLowerCase().replace(/^#/, "")))];
-  if (tags.length > MAX_TAGS) throw new LedgerError(`At most ${MAX_TAGS} tags per prediction.`);
   for (const tag of tags) {
     if (!TAG.test(tag)) {
       throw new LedgerError(
@@ -191,16 +212,21 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
         "Say in one short line that you logged it. Never log silently, and don't interrupt focused work to collect predictions.",
         "Entries can't be edited or deleted afterwards, only resolved or voided.",
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         claim: z
           .string()
+          .min(1, EMPTY_CLAIM)
+          .max(MAX_CLAIM, {
+            error: (issue) =>
+              `The claim is ${lengthOf(issue.input)} characters; the limit is ${MAX_CLAIM}. One sentence is plenty.`,
+          })
           .describe(
             'The forecast as one specific, falsifiable sentence, with the deadline or threshold in the text. "The billing migration is fully cut over by end of day Thursday", not "the migration will go fine".',
           ),
         probability: z
           .number()
-          .min(0, "Probability is a number between 0 and 1, so 90% is 0.9.")
-          .max(1, "Probability is a number between 0 and 1, so 90% is 0.9.")
+          .gt(0, { error: probabilityMessage })
+          .lt(1, { error: probabilityMessage })
           .describe(
             "Chance the claim turns out true, strictly between 0 and 1 (0.9 means 90%). Exactly 0 and 1 are rejected.",
           ),
@@ -211,10 +237,11 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
           '"me" if the user is making the prediction, "model" if you are. They are scored separately.',
         ),
         tags: z
-          .array(z.string())
+          .array(z.string().max(MAX_RAW_TAG, LONG_TAG))
+          .max(MAX_TAGS, `At most ${MAX_TAGS} tags per prediction.`)
           .optional()
           .describe(
-            'Optional short lowercase labels for grouping the scorecard, e.g. ["estimates"], ["debugging"]. Reuse existing tags where they fit.',
+            'Optional short lowercase labels for grouping the scorecard, e.g. ["estimates"], ["debugging"]. Letters, digits, "-" and "_", at most 32 characters each. Reuse existing tags where they fit.',
           ),
       }),
       outputSchema: z.object({ summary: z.string(), prediction: predictionShape }),
@@ -226,17 +253,10 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
       },
     },
     guard(({ claim, probability, resolve_by, who: by, tags }) => {
-      const text = claim.trim();
-      if (text.length === 0) return fail("The claim is empty. Say what you think will happen.");
-      if (text.length > MAX_CLAIM) {
-        return fail(`The claim is ${text.length} characters; keep it under ${MAX_CLAIM}. One sentence is plenty.`);
-      }
-      if (probability === 0 || probability === 1) {
-        const nearest = probability === 1 ? 0.99 : 0.01;
-        return fail(
-          `Probability must be strictly between 0 and 1. Certainty isn't a forecast; ${nearest} at least admits you could be wrong.`,
-        );
-      }
+      // One claim is one line: a stray newline would break every listing it appears in.
+      const text = claim.trim().replace(/\s+/g, " ");
+      // The schema lets whitespace through; the ledger does not.
+      if (text.length === 0) return fail(EMPTY_CLAIM);
       if (!isIsoDate(resolve_by)) {
         return fail(`resolve_by "${resolve_by}" is not a calendar date. Use YYYY-MM-DD, e.g. ${today()}.`);
       }
@@ -270,11 +290,14 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
         "Judge the claim as written, not as it was meant in hindsight. If it's unclear what happened, ask the user rather than guessing.",
         "Find ids with list_predictions.",
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         id: z.number().int().positive().describe("Prediction id, the number after # in list_predictions."),
         outcome: outcome.describe('"true", "false", or "void".'),
         note: z
           .string()
+          .max(MAX_NOTE, {
+            error: (issue) => `The note is ${lengthOf(issue.input)} characters; the limit is ${MAX_NOTE}.`,
+          })
           .optional()
           .describe("Optional short note on what happened or why, kept with the prediction."),
         amend: z
@@ -301,9 +324,6 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
     },
     guard(({ id, outcome: result, note, amend }) => {
       const trimmed = note?.trim();
-      if (trimmed && trimmed.length > MAX_NOTE) {
-        return fail(`The note is ${trimmed.length} characters; keep it under ${MAX_NOTE}.`);
-      }
       const saved = store.resolve(id, result, { note: trimmed === "" ? undefined : trimmed, amend, now: now() });
       const prediction = toWire(saved, today());
       if (result === "void") {
@@ -333,13 +353,13 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
         "Use to find an id before resolving, to see what is open or overdue, or when the user asks what they or you have on the record.",
         '"overdue" means still open and past its resolve-by date.',
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         status: z
           .enum(["open", "overdue", "resolved", "all"])
           .optional()
           .describe('Defaults to "open", which includes overdue ones.'),
         who: who.optional().describe("Only the user's (\"me\") or only the model's predictions."),
-        tag: z.string().optional().describe("Only predictions carrying this tag."),
+        tag: tagFilter("Only predictions carrying this tag."),
         limit: z.number().int().min(1).max(200).optional().describe("Defaults to 50."),
       }),
       outputSchema: z.object({
@@ -385,9 +405,9 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
         "Below 10 resolved predictions it reports counts and declines to conclude anything. Pass that caveat on as is; don't fill the gap with interpretation.",
         "A calibration bucket is only called over- or underconfident when the stated probability falls outside the 95% interval around what happened.",
       ].join(" "),
-      inputSchema: z.object({
+      inputSchema: z.strictObject({
         who: who.optional().describe("Score only the user (\"me\") or only the model. Defaults to both, separately."),
-        tag: z.string().optional().describe("Score only predictions carrying this tag."),
+        tag: tagFilter("Score only predictions carrying this tag."),
       }),
       outputSchema: z.object({
         summary: z.string(),
