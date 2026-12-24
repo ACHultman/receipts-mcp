@@ -4,6 +4,10 @@ Notable changes to receipts-mcp. The format follows [Keep a Changelog](https://k
 
 ## [Unreleased]
 
+### Changed
+
+- CI and `npm run pedant` audit with mcp-pedant v0.3.0. The server still scores 100. Nothing in the server changed.
+
 ## [0.1.1] - 2026-12-24
 
 A hardening release. No tool, parameter or output field changed. Three things behave differently, listed under "Changed"; read them before upgrading if you set `RECEIPTS_DB` or script the command line.
