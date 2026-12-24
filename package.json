@@ -1,6 +1,6 @@
 {
   "name": "receipts-mcp",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "mcpName": "io.github.ACHultman/receipts-mcp",
   "description": "A prediction ledger for you and your AI. Log forecasts with a probability, resolve them later, get a calibration scorecard. MCP server, local SQLite, no network.",
   "license": "MIT",

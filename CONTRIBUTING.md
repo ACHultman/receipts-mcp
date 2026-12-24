@@ -6,13 +6,14 @@ Node 22.13 or later.
 
 ```sh
 npm install      # also builds dist/
-npm run check    # lint, typecheck, unit tests, build, end-to-end over stdio
-npm run pedant   # audit the built server with mcp-pedant
+npm run check    # lint, typecheck, server.json, tests, build, end-to-end, packed-tarball smoke test
+npm run pedant   # audit the built server with mcp-pedant, against a throwaway ledger
+npm run mcpb     # build the MCP Bundle into build/ (the release workflow does this)
 ```
 
-CI runs `check` on Linux (Node 22, 24, 26), macOS and Windows, the mcp-pedant audit at `--fail-on low`, and an install from git on npm 10, 11 and 12. A pull request needs all of it green.
+CI runs `check` on Linux (Node 22, 24, 26), macOS and Windows, the mcp-pedant audit at `--fail-on low --probe-writes`, and an install from git on npm 10, 11 and 12. A pull request needs all of it green.
 
-Nothing in the tests touches the network or your real ledger. Unit tests use `:memory:` and a fixed clock; the end-to-end script uses a temp directory.
+Nothing in the tests touches your real ledger. Unit tests use `:memory:` and a fixed clock, in both protocol eras; `test/stdio.test.ts` starts the compiled server as a child process (the test run compiles it first); the end-to-end script, the smoke test and the audit use temp directories. The smoke test and the audit use npm, so they need the network.
 
 ## What I will merge
 
@@ -43,7 +44,9 @@ The version (`receipts-mcp --version`), Node version, operating system, the MCP 
 
 ## Releasing
 
-Bump `version` in `package.json` and `server.json`, move the "Unreleased" notes in `CHANGELOG.md` under the new version, and update the pinned tag in the README. `test/release.test.ts` fails if those disagree. Then tag `vX.Y.Z` on `main` and publish a GitHub Release from the changelog entry.
+Bump the version with `npm version X.Y.Z --no-git-tag-version`, set the same version in `server.json` (three places: `version`, and the bundle's URL and version under `packages`), move the "Unreleased" notes in `CHANGELOG.md` under the new version, and update the pinned tag in the README. `test/release.test.ts` fails if any of those disagree.
+
+Once that is merged, tag `vX.Y.Z` on `main` (annotated) and publish a GitHub Release from the changelog entry. Publishing runs `.github/workflows/release.yml`, which refuses a tag that is not the version in `package.json`, runs `npm run check`, builds the MCP Bundle with `npm run mcpb` and attaches it to the release with a `server.json` that carries the bundle's SHA-256. Nothing is published to npm or the MCP Registry.
 
 ## The README picture
 
