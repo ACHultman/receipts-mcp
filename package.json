@@ -39,7 +39,7 @@
     "mcpb": "node scripts/build-mcpb.mjs",
     "hero": "node scripts/render-hero.mjs",
     "check": "npm run lint && npm run typecheck && npm run validate:server-json && npm test && npm run build && npm run e2e && npm run smoke",
-    "pedant": "node scripts/pedant.mjs github:ACHultman/mcp-pedant#v0.2.0 --fail-on low --probe-writes",
+    "pedant": "node scripts/pedant.mjs github:ACHultman/mcp-pedant#v0.3.0 --fail-on low --probe-writes",
     "prepare": "npm run build"
   },
   "dependencies": {
