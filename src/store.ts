@@ -46,6 +46,23 @@ export class LedgerError extends Error {
   override name = "LedgerError";
 }
 
+/**
+ * SQLite gave up waiting for another process's write lock (SQLITE_BUSY, or
+ * SQLITE_LOCKED). Expected when two clients share one ledger, and fixed by
+ * trying again, so callers report it in words instead of as a fault.
+ */
+export function isBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, errcode } = error as Error & { code?: unknown; errcode?: unknown };
+  // The low byte is the primary result code; extended codes such as SQLITE_BUSY_SNAPSHOT share it.
+  return code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && [5, 6].includes(errcode & 0xff);
+}
+
+export interface StoreOptions {
+  /** How long SQLite waits for another process's lock before giving up. */
+  busyTimeoutMs?: number;
+}
+
 const SCHEMA_VERSION = 1;
 
 const SCHEMA = `
@@ -110,12 +127,15 @@ export class Store {
   readonly #db: DatabaseSync;
 
   /** Pass ":memory:" for a throwaway ledger. */
-  constructor(readonly path: string) {
+  constructor(
+    readonly path: string,
+    { busyTimeoutMs = 5000 }: StoreOptions = {},
+  ) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(path);
     try {
       // Several clients can run this server against the same file at once.
-      this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+      this.#db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.trunc(busyTimeoutMs))}; PRAGMA foreign_keys = ON;`);
       this.#migrate();
     } catch (error) {
       // Don't sit on a file we have just refused to use. Windows notices.

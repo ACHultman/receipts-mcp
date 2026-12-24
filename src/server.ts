@@ -3,7 +3,7 @@ import { z } from "zod";
 
 import { daysBetween, isIsoDate, localDate } from "./dates.js";
 import { buildCard, renderCard } from "./scorecard.js";
-import { LedgerError, type Prediction, type Store, type Who } from "./store.js";
+import { LedgerError, isBusy, type Prediction, type Store, type Who } from "./store.js";
 
 export const LEDGER_URI = "receipts://ledger";
 
@@ -158,13 +158,49 @@ function fail(message: string): CallToolResult {
   return { content: [{ type: "text", text: message }], isError: true };
 }
 
+/** What the model is told when the failure is the server's, not the caller's. */
+export const INTERNAL_ERROR =
+  "Something went wrong inside the receipts server, not with your arguments. The details are in its log (stderr), not here. Retrying the same call is unlikely to help; tell the user.";
+
+export const BUSY =
+  "The ledger is busy: another program is writing to it. Nothing was changed. Try again in a moment.";
+
+/**
+ * Two kinds of failure. The ones the ledger expects (LedgerError, and SQLite
+ * saying another process holds the write lock) are already sentences the
+ * caller can act on, and pass through. Anything else is a bug or the
+ * machine: an exception message such as "EACCES: permission denied, open
+ * '/Users/you/...'" is no use to a model and does not belong in a
+ * transcript, so it goes to stderr in full and the caller gets one fixed sentence.
+ */
+function describeFailure(error: unknown): string {
+  if (error instanceof LedgerError) return error.message;
+  if (isBusy(error)) return BUSY;
+  console.error("receipts: unexpected error:", error);
+  return INTERNAL_ERROR;
+}
+
 function guard<A>(handler: (args: A) => CallToolResult): (args: A) => CallToolResult {
   return (args) => {
     try {
       return handler(args);
     } catch (error) {
-      if (error instanceof LedgerError) return fail(error.message);
-      throw error;
+      return fail(describeFailure(error));
+    }
+  };
+}
+
+/**
+ * The same sorting for prompts and resources. They have no isError result,
+ * so the failure is still a protocol error, but one that carries the sorted
+ * message instead of whatever the exception said.
+ */
+function shield<A extends unknown[], R>(handler: (...args: A) => R): (...args: A) => R {
+  return (...args) => {
+    try {
+      return handler(...args);
+    } catch (error) {
+      throw new Error(describeFailure(error), { cause: error });
     }
   };
 }
@@ -450,7 +486,7 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
       description:
         "Walk through every overdue prediction, settle each one, then read out the scorecard.",
     },
-    () => {
+   shield(() => {
       const date = today();
       const { predictions } = store.list({ status: "overdue", today: date });
       const overdue = predictions.map((p) => line(toWire(p, date)));
@@ -471,8 +507,8 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
               "Hold me to the claim as written. If it really is ambiguous, void it; don't let me reinterpret it into a win.",
               "When none are left, call scorecard and tell me the result plainly. If there are fewer than 10 resolved, say so and leave it there.",
             ].join("\n");
-      return { messages: [{ role: "user", content: { type: "text", text } }] };
-    },
+      return { messages: [{ role: "user" as const, content: { type: "text" as const, text } }] };
+    }),
   );
 
   server.registerResource(
@@ -483,9 +519,9 @@ export function createServer({ store, version, now = () => new Date() }: ServerO
       description: "Every prediction in the ledger as JSON, oldest first. This is also the export format.",
       mimeType: "application/json",
     },
-    (uri) => ({
+    shield((uri: URL) => ({
       contents: [{ uri: uri.href, mimeType: "application/json", text: exportLedger(store, now()) }],
-    }),
+    })),
   );
 
   return server;
