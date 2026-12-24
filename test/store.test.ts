@@ -38,7 +38,21 @@ describe("defaultDbPath", () => {
     expect(defaultDbPath({ RECEIPTS_DB: "~\\ledger.db" }, "win32", "C:\\Users\\a")).toBe(
       join("C:\\Users\\a", "ledger.db"),
     );
-    expect(defaultDbPath({ RECEIPTS_DB: "~other/ledger.db" }, "linux", "/home/a")).toBe("~other/ledger.db");
+  });
+
+  it("refuses a relative RECEIPTS_DB instead of opening a ledger wherever the client started it", () => {
+    for (const value of ["ledger.db", "./ledger.db", "../ledger.db", "data/ledger.db", "~other/ledger.db", ":memory:"]) {
+      expect(() => defaultDbPath({ RECEIPTS_DB: value }, "linux", "/home/a"), value).toThrow(
+        `RECEIPTS_DB is "${value}". It has to be an absolute path, or start with ~/.`,
+      );
+    }
+    // A drive-relative path is relative too, and a Windows path is not absolute anywhere else.
+    expect(() => defaultDbPath({ RECEIPTS_DB: "ledger.db" }, "win32", "C:\\Users\\a")).toThrow(/absolute path/);
+    expect(() => defaultDbPath({ RECEIPTS_DB: "C:ledger.db" }, "win32", "C:\\Users\\a")).toThrow(/absolute path/);
+    expect(() => defaultDbPath({ RECEIPTS_DB: "C:\\ledger.db" }, "linux", "/home/a")).toThrow(/absolute path/);
+    expect(defaultDbPath({ RECEIPTS_DB: "C:\\data\\ledger.db" }, "win32", "C:\\Users\\a")).toBe("C:\\data\\ledger.db");
+    // "~" alone is the home directory, which cannot be a ledger file.
+    expect(() => defaultDbPath({ RECEIPTS_DB: "~" }, "linux", "/home/a")).toThrow(/path of the ledger file/);
   });
 
   it("ignores an empty or relative XDG_DATA_HOME, as the XDG spec says to", () => {

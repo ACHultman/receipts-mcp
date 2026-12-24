@@ -191,7 +191,7 @@ The math lives in [`src/scoring.ts`](src/scoring.ts), about 200 lines with no I/
 
 One SQLite file, on your machine. The server makes no network calls and has no telemetry. Its only direct dependencies are the MCP SDK and zod.
 
-The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows). A leading `~/` in `RECEIPTS_DB` is expanded, because client config files do not go through a shell. `XDG_DATA_HOME` is ignored unless it is an absolute path.
+The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows). `RECEIPTS_DB` has to be an absolute path, or start with `~/`, which is expanded because client config files do not go through a shell. Anything else is refused at startup with a message on stderr and exit code 1: a relative path would mean "relative to whatever directory the client started the server in", which is a different ledger per client. `XDG_DATA_HOME` is ignored unless it is an absolute path, as the XDG specification requires.
 
 ```sh
 alias receipts='npx -y github:ACHultman/receipts-mcp#v0.1.0'

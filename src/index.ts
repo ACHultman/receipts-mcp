@@ -14,8 +14,15 @@ Usage:
   receipts-mcp export    Print the whole ledger as JSON
   receipts-mcp --version
 
-The ledger is a SQLite file at $RECEIPTS_DB, or else
-$XDG_DATA_HOME/receipts/ledger.db (~/.local/share by default).
+Environment:
+  RECEIPTS_DB   The ledger, a SQLite file.
+                It has to be an absolute path, or start with ~/.
+                A relative path is refused at startup: it would depend on
+                the directory the client started the server in.
+                Default: $XDG_DATA_HOME/receipts/ledger.db, which is
+                ~/.local/share/receipts/ledger.db unless XDG_DATA_HOME is set
+                to an absolute path (%LOCALAPPDATA%\\receipts\\ledger.db on Windows).
+
 Nothing leaves this machine.`;
 
 function version(): string {
@@ -27,8 +34,9 @@ function version(): string {
 
 function main(): void {
   const command = process.argv[2];
-  const path = defaultDbPath();
 
+  // Answered before the environment is read, so a bad RECEIPTS_DB cannot
+  // stop the two commands someone reaches for when something is wrong.
   switch (command) {
     case "-h":
     case "--help":
@@ -39,6 +47,12 @@ function main(): void {
     case "--version":
       console.log(version());
       return;
+  }
+
+  // Throws, with a sentence, if RECEIPTS_DB is a relative path.
+  const path = defaultDbPath();
+
+  switch (command) {
     case "path":
       console.log(path);
       return;

@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { localDate } from "./dates.js";
@@ -96,26 +96,39 @@ const SELECT = `
  * Where the ledger lives: $RECEIPTS_DB if set, otherwise the XDG data
  * directory (%LOCALAPPDATA% on Windows), under receipts/ledger.db.
  *
- * A leading "~" in RECEIPTS_DB is expanded, because MCP client configs pass
- * env values through without a shell. XDG_DATA_HOME is ignored unless it is
- * an absolute path, as the XDG spec requires; an empty or relative value
- * would otherwise put the ledger in whatever directory the client started in.
+ * RECEIPTS_DB has to be an absolute path, or start with "~/", which is
+ * expanded because MCP client configs pass env values through without a
+ * shell. Anything else throws: a relative path would mean "relative to
+ * whatever directory the client happened to start the server in", which is a
+ * different ledger per client and one nobody can find. XDG_DATA_HOME is
+ * ignored unless it is an absolute path, as the XDG spec requires.
  */
 export function defaultDbPath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
 ): string {
+  // The rules of the platform asked about, not the one running, so the
+  // Windows branches are tested on Linux and the other way round.
+  const absolute = (path: string) => (platform === "win32" ? win32 : posix).isAbsolute(path);
   const explicit = env.RECEIPTS_DB;
   if (explicit) {
+    if (explicit === "~") {
+      throw new LedgerError(`RECEIPTS_DB is "~", which is a directory. It has to be the path of the ledger file.`);
+    }
     if (explicit.startsWith("~/") || (platform === "win32" && explicit.startsWith("~\\"))) {
       return join(home, explicit.slice(2));
+    }
+    if (!absolute(explicit)) {
+      throw new LedgerError(
+        `RECEIPTS_DB is "${explicit}". It has to be an absolute path, or start with ~/. A relative path would depend on the directory the client started the server in.`,
+      );
     }
     return explicit;
   }
   const xdg = env.XDG_DATA_HOME;
   const base =
-    xdg && isAbsolute(xdg)
+    xdg && absolute(xdg)
       ? xdg
       : platform === "win32" && env.LOCALAPPDATA
         ? env.LOCALAPPDATA

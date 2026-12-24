@@ -1,6 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -83,6 +83,27 @@ describe("the command line", () => {
     expect(result).toMatchObject({ status: 2, stdout: "" });
     expect(result.stderr).toMatch(/Unknown command "--verison"/);
     expect(result.stderr).toMatch(/Usage:/);
+  });
+});
+
+describe("a relative RECEIPTS_DB", () => {
+  it.each([[[]], [["path"]], [["export"]]])("is refused at startup, in words, for arguments %j", (args) => {
+    const result = run(args, { RECEIPTS_DB: "ledger.db" });
+    expect(result).toMatchObject({ status: 1, stdout: "" });
+    expect(result.stderr).toBe(
+      'receipts: RECEIPTS_DB is "ledger.db". It has to be an absolute path, or start with ~/. A relative path would depend on the directory the client started the server in.\n',
+    );
+    // Nothing was created in the working directory.
+    expect(readdirSync(dir)).toEqual([]);
+  });
+
+  it("does not stop --help or --version from answering", () => {
+    expect(run(["--version"], { RECEIPTS_DB: "ledger.db" })).toMatchObject({ status: 0, stdout: `${version}\n` });
+    expect(run(["--help"], { RECEIPTS_DB: "ledger.db" }).status).toBe(0);
+  });
+
+  it("is documented in --help", () => {
+    expect(run(["--help"]).stdout).toMatch(/absolute path, or start with ~\//);
   });
 });
 
