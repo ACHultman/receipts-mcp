@@ -1,6 +1,6 @@
 import { mkdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, isAbsolute, join } from "node:path";
+import { dirname, join, posix, win32 } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
 import { localDate } from "./dates.js";
@@ -46,6 +46,23 @@ export class LedgerError extends Error {
   override name = "LedgerError";
 }
 
+/**
+ * SQLite gave up waiting for another process's write lock (SQLITE_BUSY, or
+ * SQLITE_LOCKED). Expected when two clients share one ledger, and fixed by
+ * trying again, so callers report it in words instead of as a fault.
+ */
+export function isBusy(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code, errcode } = error as Error & { code?: unknown; errcode?: unknown };
+  // The low byte is the primary result code; extended codes such as SQLITE_BUSY_SNAPSHOT share it.
+  return code === "ERR_SQLITE_ERROR" && typeof errcode === "number" && [5, 6].includes(errcode & 0xff);
+}
+
+export interface StoreOptions {
+  /** How long SQLite waits for another process's lock before giving up. */
+  busyTimeoutMs?: number;
+}
+
 const SCHEMA_VERSION = 1;
 
 const SCHEMA = `
@@ -79,26 +96,39 @@ const SELECT = `
  * Where the ledger lives: $RECEIPTS_DB if set, otherwise the XDG data
  * directory (%LOCALAPPDATA% on Windows), under receipts/ledger.db.
  *
- * A leading "~" in RECEIPTS_DB is expanded, because MCP client configs pass
- * env values through without a shell. XDG_DATA_HOME is ignored unless it is
- * an absolute path, as the XDG spec requires; an empty or relative value
- * would otherwise put the ledger in whatever directory the client started in.
+ * RECEIPTS_DB has to be an absolute path, or start with "~/", which is
+ * expanded because MCP client configs pass env values through without a
+ * shell. Anything else throws: a relative path would mean "relative to
+ * whatever directory the client happened to start the server in", which is a
+ * different ledger per client and one nobody can find. XDG_DATA_HOME is
+ * ignored unless it is an absolute path, as the XDG spec requires.
  */
 export function defaultDbPath(
   env: NodeJS.ProcessEnv = process.env,
   platform: NodeJS.Platform = process.platform,
   home: string = homedir(),
 ): string {
+  // The rules of the platform asked about, not the one running, so the
+  // Windows branches are tested on Linux and the other way round.
+  const absolute = (path: string) => (platform === "win32" ? win32 : posix).isAbsolute(path);
   const explicit = env.RECEIPTS_DB;
   if (explicit) {
+    if (explicit === "~") {
+      throw new LedgerError(`RECEIPTS_DB is "~", which is a directory. It has to be the path of the ledger file.`);
+    }
     if (explicit.startsWith("~/") || (platform === "win32" && explicit.startsWith("~\\"))) {
       return join(home, explicit.slice(2));
+    }
+    if (!absolute(explicit)) {
+      throw new LedgerError(
+        `RECEIPTS_DB is "${explicit}". It has to be an absolute path, or start with ~/. A relative path would depend on the directory the client started the server in.`,
+      );
     }
     return explicit;
   }
   const xdg = env.XDG_DATA_HOME;
   const base =
-    xdg && isAbsolute(xdg)
+    xdg && absolute(xdg)
       ? xdg
       : platform === "win32" && env.LOCALAPPDATA
         ? env.LOCALAPPDATA
@@ -110,12 +140,15 @@ export class Store {
   readonly #db: DatabaseSync;
 
   /** Pass ":memory:" for a throwaway ledger. */
-  constructor(readonly path: string) {
+  constructor(
+    readonly path: string,
+    { busyTimeoutMs = 5000 }: StoreOptions = {},
+  ) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(path);
     try {
       // Several clients can run this server against the same file at once.
-      this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+      this.#db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.trunc(busyTimeoutMs))}; PRAGMA foreign_keys = ON;`);
       this.#migrate();
     } catch (error) {
       // Don't sit on a file we have just refused to use. Windows notices.
@@ -249,8 +282,9 @@ export class Store {
     return this.#db.prepare(`${SELECT} ORDER BY p.id ASC`).all().map(toPrediction);
   }
 
+  /** Safe to call more than once: shutdown paths overlap. */
   close(): void {
-    this.#db.close();
+    if (this.#db.isOpen) this.#db.close();
   }
 }
 

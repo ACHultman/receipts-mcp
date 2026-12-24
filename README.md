@@ -16,7 +16,7 @@ Engineers make confident forecasts all day. "This migration will take two days."
 I built it because I have been wrong at 90% confidence often enough to want the exact figure.
 
 ```sh
-claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.0
+claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.1
 ```
 
 Node 22.13 or later. One local SQLite file, no account, no network. Other clients, npm 12 and pinning are under [Install](#install).
@@ -118,7 +118,7 @@ Node 22.13 or later. CI runs 22, 24 and 26 on Linux, and 24 on macOS and Windows
 Claude Code:
 
 ```sh
-claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.0
+claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.1
 ```
 
 Add `--scope user` to have it in every project, which is where a ledger like this belongs.
@@ -130,13 +130,13 @@ Claude Desktop, in `claude_desktop_config.json`:
   "mcpServers": {
     "receipts": {
       "command": "npx",
-      "args": ["-y", "github:ACHultman/receipts-mcp#v0.1.0"]
+      "args": ["-y", "github:ACHultman/receipts-mcp#v0.1.1"]
     }
   }
 }
 ```
 
-Any other MCP client: it is a stdio server, so point the client at the command `npx -y github:ACHultman/receipts-mcp#v0.1.0`. Or clone it and run the file directly:
+Any other MCP client: it is a stdio server, so point the client at the command `npx -y github:ACHultman/receipts-mcp#v0.1.1`. Or clone it and run the file directly:
 
 ```sh
 git clone https://github.com/ACHultman/receipts-mcp
@@ -146,8 +146,8 @@ node dist/index.js                # speaks MCP on stdin/stdout
 
 It is not on npm. It installs from GitHub, and three things follow from that:
 
-- **Pin a tag.** `#v0.1.0` is a [release](https://github.com/ACHultman/receipts-mcp/releases). Leave it off and you get whatever `main` is that day. A short commit SHA works too, 7 to 12 characters. A full 40-character SHA does not on npm 10, which fails with "GitFetcher requires an Arborist constructor to pack a tarball".
-- **npm 12 refuses git installs by default.** Add `--allow-git=root` after `-y`: `npx -y --allow-git=root github:ACHultman/receipts-mcp#v0.1.0`. npm 10 and 11 need nothing, and ignore the flag if you pass it.
+- **Pin a tag.** `#v0.1.1` is a [release](https://github.com/ACHultman/receipts-mcp/releases). Leave it off and you get whatever `main` is that day. A short commit SHA works too, 7 to 12 characters. A full 40-character SHA does not on npm 10, which fails with "GitFetcher requires an Arborist constructor to pack a tarball".
+- **npm 12 refuses git installs by default.** Add `--allow-git=root` after `-y`: `npx -y --allow-git=root github:ACHultman/receipts-mcp#v0.1.1`. npm 10 and 11 need nothing, and ignore the flag if you pass it.
 - **The first run builds.** `npx` clones the repository and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in under a second.
 
 CI installs it this way on npm 10, 11 and 12 with an empty cache on every push.
@@ -191,10 +191,10 @@ The math lives in [`src/scoring.ts`](src/scoring.ts), about 200 lines with no I/
 
 One SQLite file, on your machine. The server makes no network calls and has no telemetry. Its only direct dependencies are the MCP SDK and zod.
 
-The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows). A leading `~/` in `RECEIPTS_DB` is expanded, because client config files do not go through a shell. `XDG_DATA_HOME` is ignored unless it is an absolute path.
+The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows). `RECEIPTS_DB` has to be an absolute path, or start with `~/`, which is expanded because client config files do not go through a shell. Anything else is refused at startup with a message on stderr and exit code 1: a relative path would mean "relative to whatever directory the client started the server in", which is a different ledger per client. `XDG_DATA_HOME` is ignored unless it is an absolute path, as the XDG specification requires.
 
 ```sh
-alias receipts='npx -y github:ACHultman/receipts-mcp#v0.1.0'
+alias receipts='npx -y github:ACHultman/receipts-mcp#v0.1.1'
 receipts path                                        # where is it
 receipts export > l.json                             # all of it, as JSON
 sqlite3 "$(receipts path)" 'select * from predictions'
@@ -229,13 +229,13 @@ It is not a prediction market, and it will not tell you what to believe. It tell
 
 ```sh
 npm install
-npm run check    # lint, typecheck, unit tests, build, end-to-end
-npm run pedant   # audit the built server with mcp-pedant
+npm run check    # lint, typecheck, server.json, tests, build, end-to-end, packed-tarball smoke test
+npm run pedant   # audit the built server with mcp-pedant, against a throwaway ledger
 ```
 
 `npm run e2e` on its own prints the session shown above. It also checks every result against the output schema the server declared for that tool.
 
-CI runs both, plus the install from git. The audit is [mcp-pedant](https://github.com/ACHultman/mcp-pedant), my own MCP server reviewer, pinned to a release and failing the build on anything at low severity or above. It currently has nothing to say.
+CI runs both on Linux, macOS and Windows, plus the install from git on npm 10, 11 and 12. The tests drive the server in both protocol eras, in memory and as a child process. The audit is [mcp-pedant](https://github.com/ACHultman/mcp-pedant), my own MCP server reviewer, pinned to a release and failing the build on anything at low severity or above. It currently has nothing to say.
 
 Changes are in [CHANGELOG.md](CHANGELOG.md). How to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md). How to report a vulnerability, and what the server does and does not defend against, is in [SECURITY.md](SECURITY.md).
 

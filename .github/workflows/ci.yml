@@ -36,10 +36,14 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: server.json is valid against the MCP Registry schema
+        run: npm run validate:server-json
       - run: npm test
       - run: npm run build
       - name: End to end over stdio
         run: npm run e2e
+      - name: Packed tarball installs and serves
+        run: npm run smoke
 
   pedant:
     name: mcp-pedant audit
@@ -53,15 +57,23 @@ jobs:
           cache: npm
       # npm ci runs the prepare script, which is the build.
       - run: npm ci
-      # My own reviewer, pinned so its rules hold still. --probe-writes sends
-      # predict and resolve arguments their schemas reject; nothing valid is
-      # written, and the ledger is a throwaway file anyway.
+      # --probe-writes sends predict and resolve arguments their schemas
+      # reject; nothing valid is written, and the ledger is a throwaway file anyway.
       - run: echo "RECEIPTS_DB=$RUNNER_TEMP/pedant-ledger.db" >> "$GITHUB_ENV"
-      - uses: ACHultman/mcp-pedant@4198c76f6935b5c3ed2d9c7daff56d0f63a1bf3d # v0.1.0
+      # My own reviewer, pinned to a release commit so its rules hold still.
+      # Dependabot proposes the next one; `npm run pedant` has to be moved to
+      # the same tag by hand, and test/release.test.ts fails until it is.
+      - uses: ACHultman/mcp-pedant@3d2b3b9fd0ad978807e8808eb0c0e50173e19038 # v0.2.0
         with:
           target: node dist/index.js
           fail-on: low
           args: --probe-writes
+          # The audited server gets PATH, HOME and little else unless a variable is named here.
+          pass-env: RECEIPTS_DB
+      - name: The audit ran against the throwaway ledger, and logged nothing in it
+        run: |
+          test -f "$RECEIPTS_DB"
+          test "$(node dist/index.js export | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).predictions.length')" = "0"
 
   install:
     # GitHub is the only place this is published, so the install path is

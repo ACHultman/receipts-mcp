@@ -3,11 +3,21 @@
   "name": "io.github.ACHultman/receipts-mcp",
   "title": "Receipts",
   "description": "A prediction ledger: log forecasts with a probability, resolve them, get a calibration scorecard.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "repository": {
     "url": "https://github.com/ACHultman/receipts-mcp",
     "source": "github",
     "id": "1509723307"
   },
-  "websiteUrl": "https://github.com/ACHultman/receipts-mcp#install"
+  "websiteUrl": "https://github.com/ACHultman/receipts-mcp#install",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/ACHultman/receipts-mcp/releases/download/v0.1.1/receipts-mcp-0.1.1.mcpb",
+      "version": "0.1.1",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
 }
