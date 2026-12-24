@@ -1,30 +1,38 @@
 # receipts
 
+[![CI](https://github.com/ACHultman/receipts-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/ACHultman/receipts-mcp/actions/workflows/ci.yml)
+
 A prediction ledger for you and your AI, as an MCP server.
 
 Engineers make confident forecasts all day. "This migration will take two days." "That flaky test is a race condition, 90%." "Nobody will notice if we ship Friday." Then nobody checks. With `receipts` connected, those claims get written down with a probability and a date. Later you mark them true or false, and the server keeps score: a Brier score, a calibration table, and a list of what is overdue. The model's own predictions go in the same ledger and are scored separately from yours, which is half the fun.
 
 I built it because I have been wrong at 90% confidence often enough to want the exact figure.
 
+```sh
+claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.0
+```
+
+Node 22.13 or later. One local SQLite file, no account, no network. Other clients, npm 12 and pinning are under [Install](#install).
+
 ## What it looks like
 
 This is a real session. `scripts/e2e.mjs` starts the built server, connects the MCP SDK client over stdio, and prints what comes back. The ledger was seeded with backdated demo predictions first, since the server refuses to log anything already past its date. The claims are invented. The output is verbatim.
 
-Certainty is not accepted:
+Certainty is not accepted. The first half of the message is the SDK reporting a schema failure; the second half is mine:
 
 ```
-> predict {"claim":"This deploy cannot possibly break anything","probability":1,"resolve_by":"2026-12-24","who":"me"}
-[isError] Probability must be strictly between 0 and 1. Certainty isn't a forecast; 0.99 at least admits you could be wrong.
+> predict {"claim":"This deploy cannot possibly break anything","probability":1,"resolve_by":"2026-12-25","who":"me"}
+[isError] Input validation error: Invalid arguments for tool predict: probability: Probability must be strictly between 0 and 1. Certainty isn't a forecast; 0.99 at least admits you could be wrong.
 ```
 
 Logging one for me and one for the model:
 
 ```
-> predict {"claim":"The queue consumer rewrite is merged by the resolve-by date","probability":0.9,"resolve_by":"2026-12-25","who":"me","tags":["estimates"]}
-Logged #28 for you: 90% that "The queue consumer rewrite is merged by the resolve-by date". Due 2026-12-25.
+> predict {"claim":"The queue consumer rewrite is merged by the resolve-by date","probability":0.9,"resolve_by":"2026-12-26","who":"me","tags":["estimates"]}
+Logged #28 for you: 90% that "The queue consumer rewrite is merged by the resolve-by date". Due 2026-12-26.
 
-> predict {"claim":"The failing integration test is caused by the stale fixture, not the new code","probability":0.75,"resolve_by":"2026-12-24","who":"model","tags":["debugging"]}
-Logged #29 for the model: 75% that "The failing integration test is caused by the stale fixture, not the new code". Due 2026-12-24.
+> predict {"claim":"The failing integration test is caused by the stale fixture, not the new code","probability":0.75,"resolve_by":"2026-12-25","who":"model","tags":["debugging"]}
+Logged #29 for the model: 75% that "The failing integration test is caused by the stale fixture, not the new code". Due 2026-12-25.
 ```
 
 Two of the seeded predictions are past their date:
@@ -33,8 +41,8 @@ Two of the seeded predictions are past their date:
 > list_predictions {"status":"overdue"}
 2 overdue predictions.
 
-#15 me 80% "The mobile release is approved by the store within three days" (overdue 27d, was due 2026-11-26) [estimates]
-#27 model 70% "The intermittent 401 is clock skew on one node" (overdue 3d, was due 2026-12-20) [debugging]
+#15 me 80% "The mobile release is approved by the store within three days" (overdue 27d, was due 2026-11-27) [estimates]
+#27 model 70% "The intermittent 401 is clock skew on one node" (overdue 3d, was due 2026-12-21) [debugging]
 ```
 
 Resolving one:
@@ -48,7 +56,7 @@ And the scorecard:
 
 ```
 > scorecard {}
-Scorecard as of 2026-12-23
+Scorecard as of 2026-12-24
 
 You: 15 resolved, 0 void, 1 open
 Brier score 0.315. Always saying 50% scores 0.250. Lower is better.
@@ -88,7 +96,7 @@ Note what it does not say. The model is 5 points underconfident on 13 prediction
 
 ```
 > scorecard {"who":"me","tag":"debugging"}
-Scorecard as of 2026-12-23, tag debugging
+Scorecard as of 2026-12-24, tag debugging
 
 You: 3 resolved, 0 void, 0 open
 Brier score 0.247, which at n=3 is a number and nothing more.
@@ -98,12 +106,12 @@ You have 3 resolved predictions. That is an anecdote, not a track record. Conclu
 
 ## Install
 
-You need Node 22.13 or newer. There is nothing to configure and no account to create.
+Node 22.13 or later. CI runs 22, 24 and 26 on Linux, and 24 on macOS and Windows. There is nothing to configure and no account to create.
 
 Claude Code:
 
 ```sh
-claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp
+claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.0
 ```
 
 Add `--scope user` to have it in every project, which is where a ledger like this belongs.
@@ -115,13 +123,13 @@ Claude Desktop, in `claude_desktop_config.json`:
   "mcpServers": {
     "receipts": {
       "command": "npx",
-      "args": ["-y", "github:ACHultman/receipts-mcp"]
+      "args": ["-y", "github:ACHultman/receipts-mcp#v0.1.0"]
     }
   }
 }
 ```
 
-Any other MCP client: it is a stdio server, so point the client at the command `npx -y github:ACHultman/receipts-mcp`. Or clone it and run the file directly:
+Any other MCP client: it is a stdio server, so point the client at the command `npx -y github:ACHultman/receipts-mcp#v0.1.0`. Or clone it and run the file directly:
 
 ```sh
 git clone https://github.com/ACHultman/receipts-mcp
@@ -129,22 +137,28 @@ cd receipts-mcp && npm install    # builds dist/ as part of install
 node dist/index.js                # speaks MCP on stdin/stdout
 ```
 
-The first `npx` run installs from GitHub and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in under a second. To control which version you run, pin a commit: `github:ACHultman/receipts-mcp#<sha>`. It is not on npm.
+It is not on npm. It installs from GitHub, and three things follow from that:
 
-Then just talk. "I'm 80% sure this is a caching bug, log that." "What's overdue?" "How's my calibration?" There is also a `weekly-reckoning` prompt (`/mcp__receipts__weekly-reckoning` in Claude Code) that walks through everything overdue and then reads you the result.
+- **Pin a tag.** `#v0.1.0` is a [release](https://github.com/ACHultman/receipts-mcp/releases). Leave it off and you get whatever `main` is that day. A short commit SHA works too, 7 to 12 characters. A full 40-character SHA does not on npm 10, which fails with "GitFetcher requires an Arborist constructor to pack a tarball".
+- **npm 12 refuses git installs by default.** Add `--allow-git=root` after `-y`: `npx -y --allow-git=root github:ACHultman/receipts-mcp#v0.1.0`. npm 10 and 11 need nothing, and ignore the flag if you pass it.
+- **The first run builds.** `npx` clones the repository and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in under a second.
+
+CI installs it this way on npm 10, 11 and 12 with an empty cache on every push.
+
+Then just talk. "I'm 80% sure this is a caching bug, log that." "What's overdue?" "How's my calibration?" There is also a `weekly-reckoning` prompt that walks through everything overdue and then reads you the result. Claude Code lists it as `/receipts:weekly-reckoning`, and `/mcp__receipts__weekly-reckoning` runs it too.
 
 ## What the server exposes
 
 | | Name | What it does |
 |---|---|---|
-| Tool | `predict` | Logs a claim with a probability, a resolve-by date, who made it (`me` or `model`), and optional tags. Rejects 0 and 1, and dates in the past. |
-| Tool | `resolve` | Marks a prediction `true`, `false`, or `void`, with an optional note. Won't overwrite an outcome unless you pass `amend`, and then it keeps the old one in the note. |
+| Tool | `predict` | Logs a claim with a probability, a resolve-by date, who made it (`me` or `model`), and optional tags. Rejects 0 and 1, and dates in the past. A claim is one line of at most 500 characters, with at most 8 tags. |
+| Tool | `resolve` | Marks a prediction `true`, `false`, or `void`, with an optional note of at most 1000 characters. Won't overwrite an outcome unless you pass `amend`, and then it keeps the old one in the note. |
 | Tool | `list_predictions` | Lists by status (`open`, `overdue`, `resolved`, `all`), who, and tag. |
 | Tool | `scorecard` | Brier score, calibration table, and a per-tag breakdown, separately for you and the model. |
 | Prompt | `weekly-reckoning` | Lists what is overdue and tells the model to settle each one with you, as written, then run the scorecard. |
 | Resource | `receipts://ledger` | The whole ledger as JSON. |
 
-Every tool returns readable text and the same data as structured output against a declared schema. The tool descriptions tell the model to log sparingly, to say so in one line when it does, and to ask for a probability instead of inventing yours. Whether it listens is between you and your model.
+Every tool returns readable text and the same data as structured output against a declared schema. The limits above are declared in the input schemas, and a parameter the schema does not know is refused, not dropped. The tool descriptions tell the model to log sparingly, to say so in one line when it does, and to ask for a probability instead of inventing yours. Whether it listens is between you and your model.
 
 Predictions can't be edited or deleted through the tools. If you could quietly reword a claim after the fact, the ledger would be measuring your editing.
 
@@ -170,13 +184,14 @@ The math lives in [`src/scoring.ts`](src/scoring.ts), about 200 lines with no I/
 
 One SQLite file, on your machine. The server makes no network calls and has no telemetry. Its only direct dependencies are the MCP SDK and zod.
 
-The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows).
+The file lives at `$RECEIPTS_DB` if you set it, otherwise `$XDG_DATA_HOME/receipts/ledger.db`, which defaults to `~/.local/share/receipts/ledger.db` (`%LOCALAPPDATA%\receipts\ledger.db` on Windows). A leading `~/` in `RECEIPTS_DB` is expanded, because client config files do not go through a shell. `XDG_DATA_HOME` is ignored unless it is an absolute path.
 
 ```sh
-npx -y github:ACHultman/receipts-mcp path            # where is it
-npx -y github:ACHultman/receipts-mcp export > l.json # all of it, as JSON
-sqlite3 "$(npx -y github:ACHultman/receipts-mcp path)" 'select * from predictions'
-rm "$(npx -y github:ACHultman/receipts-mcp path)"    # delete everything
+alias receipts='npx -y github:ACHultman/receipts-mcp#v0.1.0'
+receipts path                                        # where is it
+receipts export > l.json                             # all of it, as JSON
+sqlite3 "$(receipts path)" 'select * from predictions'
+rm "$(receipts path)"                                # delete everything
 ```
 
 It is an ordinary database with two tables, `predictions` and `tags`, so you can back it up by copying it and fix a typo with `sqlite3` if your conscience allows.
@@ -195,7 +210,7 @@ Most personal ledgers will sit in "too few to say" for weeks. That is the correc
 
 Dates are calendar days in your machine's time zone. No times, no zones.
 
-No sync, no accounts, no web UI, no sharing. One user, one file. Two clients can use the same file at once, but there is no merging between machines.
+No sync, no accounts, no web UI, no sharing. One user, one file. Two clients can use the same file at once, including starting at the same moment against a file that does not exist yet, but there is no merging between machines.
 
 Storage uses Node's built-in `node:sqlite`, so there is no native module to compile. It is a release candidate in Node 24.15+ and 26, and still marked experimental in Node 22, where it prints a one-line warning to stderr on startup. That is the reason for the Node 22.13 floor.
 
@@ -207,10 +222,15 @@ It is not a prediction market, and it will not tell you what to believe. It tell
 
 ```sh
 npm install
-npm run check   # lint, typecheck, unit tests, build, end-to-end
+npm run check    # lint, typecheck, unit tests, build, end-to-end
+npm run pedant   # audit the built server with mcp-pedant
 ```
 
-`npm run e2e` on its own prints the session shown above.
+`npm run e2e` on its own prints the session shown above. It also checks every result against the output schema the server declared for that tool.
+
+CI runs both, plus the install from git. The audit is [mcp-pedant](https://github.com/ACHultman/mcp-pedant), my own MCP server reviewer, pinned to a release and failing the build on anything at low severity or above. It currently has nothing to say.
+
+Changes are in [CHANGELOG.md](CHANGELOG.md). How to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md). How to report a vulnerability, and what the server does and does not defend against, is in [SECURITY.md](SECURITY.md).
 
 ## License
 
