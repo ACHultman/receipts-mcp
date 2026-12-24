@@ -19,7 +19,7 @@ I built it because I have been wrong at 90% confidence often enough to want the 
 claude mcp add receipts -- npx -y github:ACHultman/receipts-mcp#v0.1.1
 ```
 
-Node 22.13 or later. One local SQLite file, no account, no network. Other clients, npm 12 and pinning are under [Install](#install).
+Node 22.13 or later. One local SQLite file, no account, no network. Other clients, npm 12 and pinning are under [Install](#install). The repository and package are `receipts-mcp`; the server calls itself `receipts`.
 
 ## What it looks like
 
@@ -148,7 +148,7 @@ It is not on npm. It installs from GitHub, and three things follow from that:
 
 - **Pin a tag.** `#v0.1.1` is a [release](https://github.com/ACHultman/receipts-mcp/releases). Leave it off and you get whatever `main` is that day. A short commit SHA works too, 7 to 12 characters. A full 40-character SHA does not on npm 10, which fails with "GitFetcher requires an Arborist constructor to pack a tarball".
 - **npm 12 refuses git installs by default.** Add `--allow-git=root` after `-y`: `npx -y --allow-git=root github:ACHultman/receipts-mcp#v0.1.1`. npm 10 and 11 need nothing, and ignore the flag if you pass it.
-- **The first run builds.** `npx` clones the repository and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in under a second.
+- **The first run builds.** `npx` clones the repository and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in about two seconds.
 
 CI installs it this way on npm 10, 11 and 12 with an empty cache on every push.
 
@@ -235,10 +235,17 @@ npm run pedant   # audit the built server with mcp-pedant, against a throwaway l
 
 `npm run e2e` on its own prints the session shown above. It also checks every result against the output schema the server declared for that tool.
 
-CI runs both on Linux, macOS and Windows, plus the install from git on npm 10, 11 and 12. The tests drive the server in both protocol eras, in memory and as a child process. The audit is [mcp-pedant](https://github.com/ACHultman/mcp-pedant), my own MCP server reviewer, pinned to a release and failing the build on anything at low severity or above. It currently has nothing to say.
+CI runs the first on Linux, macOS and Windows and the second on Linux, plus the install from git on npm 10, 11 and 12. The tests drive the server in both protocol eras, in memory and as a child process. The audit is [mcp-pedant](https://github.com/ACHultman/mcp-pedant), my own MCP server reviewer, pinned to a release and failing the build on anything at low severity or above. It currently has nothing to say.
 
 Changes are in [CHANGELOG.md](CHANGELOG.md). How to contribute is in [CONTRIBUTING.md](CONTRIBUTING.md). How to report a vulnerability, and what the server does and does not defend against, is in [SECURITY.md](SECURITY.md).
 
-## License
+## Related
+
+- [mcp-pedant](https://github.com/ACHultman/mcp-pedant): the reviewer. It audits an MCP server and cites the spec for each finding.
+- [mcp-stickler](https://github.com/ACHultman/mcp-stickler): the proxy. It sits between a client and a stdio server and enforces a policy.
+- [careful-mcp-server](https://github.com/ACHultman/careful-mcp-server): the starter. It writes a TypeScript MCP server that passes the review.
+- [claude-plugins](https://github.com/ACHultman/claude-plugins): the marketplace. It installs my MCP servers as Claude Code plugins.
+
+## Licence
 
 MIT. See [LICENSE](LICENSE).
