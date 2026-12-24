@@ -33,7 +33,15 @@ function version(): string {
 }
 
 function main(): void {
-  const command = process.argv[2];
+  const [command, ...extra] = process.argv.slice(2);
+
+  // No command takes an argument. Ignoring one would run something other
+  // than what was typed: "receipts-mcp export --since 2026" printing everything.
+  if (extra.length > 0) {
+    console.error(`Unexpected argument ${JSON.stringify(extra[0])}.\n\n${HELP}`);
+    process.exitCode = 2;
+    return;
+  }
 
   // Answered before the environment is read, so a bad RECEIPTS_DB cannot
   // stop the two commands someone reaches for when something is wrong.

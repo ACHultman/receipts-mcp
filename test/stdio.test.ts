@@ -86,6 +86,20 @@ describe("the command line", () => {
   });
 });
 
+describe("arguments nothing asked for", () => {
+  it.each([
+    [["path", "--json"], "--json"],
+    [["export", "out.json"], "out.json"],
+    [["--version", "--verbose"], "--verbose"],
+    [["--help", "export"], "export"],
+  ])("%j exits 2 with usage instead of ignoring the extra one", (args, unexpected) => {
+    const result = run(args);
+    expect(result).toMatchObject({ status: 2, stdout: "" });
+    expect(result.stderr).toContain(`Unexpected argument "${unexpected}".`);
+    expect(result.stderr).toMatch(/Usage:/);
+  });
+});
+
 describe("a relative RECEIPTS_DB", () => {
   it.each([[[]], [["path"]], [["export"]]])("is refused at startup, in words, for arguments %j", (args) => {
     const result = run(args, { RECEIPTS_DB: "ledger.db" });
