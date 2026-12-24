@@ -9,5 +9,15 @@
     "source": "github",
     "id": "1509723307"
   },
-  "websiteUrl": "https://github.com/ACHultman/receipts-mcp#install"
+  "websiteUrl": "https://github.com/ACHultman/receipts-mcp#install",
+  "packages": [
+    {
+      "registryType": "mcpb",
+      "identifier": "https://github.com/ACHultman/receipts-mcp/releases/download/v0.1.0/receipts-mcp-0.1.0.mcpb",
+      "version": "0.1.0",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
 }

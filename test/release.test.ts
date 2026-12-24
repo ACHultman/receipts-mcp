@@ -7,11 +7,18 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
 const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
-const manifest = JSON.parse(read("package.json")) as { version: string; mcpName: string };
-const registry = JSON.parse(read("server.json")) as { name: string; version: string; description: string };
+const manifest = JSON.parse(read("package.json")) as { name: string; version: string; mcpName: string };
+const lock = JSON.parse(read("package-lock.json")) as { name: string; version: string };
+const registry = JSON.parse(read("server.json")) as {
+  name: string;
+  version: string;
+  description: string;
+  packages: Record<string, unknown>[];
+};
 
 describe("release metadata", () => {
-  it("has one version, in package.json, server.json and the changelog", () => {
+  it("has one version, in package.json, the lockfile, server.json and the changelog", () => {
+    expect(lock).toMatchObject({ name: manifest.name, version: manifest.version });
     expect(registry.version).toBe(manifest.version);
     expect(read("CHANGELOG.md")).toContain(`## [${manifest.version}]`);
   });
@@ -20,6 +27,18 @@ describe("release metadata", () => {
     expect(registry.name).toBe(manifest.mcpName);
     // The registry rejects descriptions over 100 characters.
     expect(registry.description.length).toBeLessThanOrEqual(100);
+  });
+
+  it("points the registry at this version's bundle on its GitHub Release", () => {
+    // The release workflow builds this file and attaches it, with its hash, to the release.
+    expect(registry.packages).toEqual([
+      {
+        registryType: "mcpb",
+        identifier: `https://github.com/ACHultman/receipts-mcp/releases/download/v${manifest.version}/${manifest.name}-${manifest.version}.mcpb`,
+        version: manifest.version,
+        transport: { type: "stdio" },
+      },
+    ]);
   });
 
   it("pins the same version in every install command in the README", () => {
