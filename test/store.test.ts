@@ -1,6 +1,7 @@
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { LedgerError, Store, defaultDbPath, type NewPrediction } from "../src/store.js";
@@ -205,17 +206,15 @@ describe("Store on disk", () => {
     b.close();
   });
 
-  it("refuses a ledger written by a newer version instead of guessing", () => {
+  it("refuses a ledger written by a newer version, and lets go of the file", () => {
     const path = join(dir, "ledger.db");
     new Store(path).close();
-    // Simulate a future schema.
-    const raw = new Store(path);
-    raw.close();
-    return import("node:sqlite").then(({ DatabaseSync }) => {
-      const db = new DatabaseSync(path);
-      db.exec("PRAGMA user_version = 99");
-      db.close();
-      expect(() => new Store(path)).toThrow(/schema version 99/);
-    });
+    const future = new DatabaseSync(path);
+    future.exec("PRAGMA user_version = 99");
+    future.close();
+
+    expect(() => new Store(path)).toThrow(/schema version 99/);
+    // On Windows an open handle would make this throw.
+    rmSync(path);
   });
 });

@@ -129,7 +129,7 @@ cd receipts-mcp && npm install    # builds dist/ as part of install
 node dist/index.js                # speaks MCP on stdin/stdout
 ```
 
-The first `npx` run installs from GitHub and compiles the TypeScript, which took about six seconds on my machine. After that npm serves it from its cache and it starts in under a second. To control which version you run, pin a commit: `github:ACHultman/receipts-mcp#<sha>`. It is not on npm.
+The first `npx` run installs from GitHub and compiles the TypeScript, which took about eight seconds on my machine. After that npm serves it from its cache and it starts in under a second. To control which version you run, pin a commit: `github:ACHultman/receipts-mcp#<sha>`. It is not on npm.
 
 Then just talk. "I'm 80% sure this is a caching bug, log that." "What's overdue?" "How's my calibration?" There is also a `weekly-reckoning` prompt (`/mcp__receipts__weekly-reckoning` in Claude Code) that walks through everything overdue and then reads you the result.
 

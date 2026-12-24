@@ -98,9 +98,15 @@ export class Store {
   constructor(readonly path: string) {
     if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.#db = new DatabaseSync(path);
-    // Several clients can run this server against the same file at once.
-    this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
-    this.#migrate();
+    try {
+      // Several clients can run this server against the same file at once.
+      this.#db.exec("PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON;");
+      this.#migrate();
+    } catch (error) {
+      // Don't sit on a file we have just refused to use. Windows notices.
+      this.#db.close();
+      throw error;
+    }
   }
 
   #migrate(): void {
