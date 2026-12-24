@@ -1,0 +1,53 @@
+{
+  "name": "receipts-mcp",
+  "version": "0.1.0",
+  "description": "A prediction ledger for you and your AI. Log forecasts with a probability, resolve them later, get a calibration scorecard. MCP server, local SQLite, no network.",
+  "license": "MIT",
+  "author": "Adam Hultman",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ACHultman/receipts-mcp.git"
+  },
+  "homepage": "https://github.com/ACHultman/receipts-mcp#readme",
+  "bugs": "https://github.com/ACHultman/receipts-mcp/issues",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "forecasting",
+    "calibration",
+    "brier-score"
+  ],
+  "type": "module",
+  "bin": {
+    "receipts-mcp": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "e2e": "node scripts/e2e.mjs",
+    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run e2e",
+    "prepare": "npm run build"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/server": "^2.6.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@modelcontextprotocol/client": "^2.6.0",
+    "@types/node": "^22.19.0",
+    "eslint": "^10.17.0",
+    "fast-check": "^5.0.1",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "vitest": "^5.1.2"
+  }
+}
