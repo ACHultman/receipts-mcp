@@ -489,4 +489,27 @@ describe.each(ERAS)("the server over $era", ({ mode, negotiated }) => {
       ]);
     });
   });
+
+  describe("strict inputs", () => {
+    it("publishes additionalProperties: false for every tool", async () => {
+      const { tools } = await client.listTools();
+      for (const tool of tools) {
+        expect(tool.inputSchema, tool.name).toMatchObject({ type: "object", additionalProperties: false });
+      }
+    });
+
+    it.each([
+      ["predict", { claim: "x", probability: 0.5, resolve_by: "2026-03-13", who: "me", tag: "a" }, "tag"],
+      ["resolve", { id: 1, outcome: "true", notes: "typo" }, "notes"],
+      ["list_predictions", { staus: "open" }, "staus"],
+      ["scorecard", { tags: "estimates" }, "tags"],
+    ])("%s refuses a misspelled parameter with an isError result that names it", async (name, args, key) => {
+      await predict();
+      const before = store.all();
+      const result = await call(name, args);
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain(`Unrecognized key: "${key}"`);
+      expect(store.all()).toEqual(before);
+    });
+  });
 });
