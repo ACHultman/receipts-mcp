@@ -40,6 +40,8 @@ jobs:
       - run: npm run build
       - name: End to end over stdio
         run: npm run e2e
+      - name: Packed tarball installs and serves
+        run: npm run smoke
 
   pedant:
     name: mcp-pedant audit
