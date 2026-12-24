@@ -10,6 +10,7 @@
 //   npm run build && npm run e2e
 
 import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,6 +18,7 @@ import { fileURLToPath } from "node:url";
 
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { Ajv2020 } from "ajv/dist/2020.js";
 
 import { Store } from "../dist/store.js";
 
@@ -94,16 +96,45 @@ function show(label, body) {
 }
 const textOf = (result) => result.content.map((c) => c.text).join("\n");
 
+// A client that starts two sessions at once starts this server twice against
+// a file that does not exist yet. Both must come up.
+async function concurrentFirstRun() {
+  const fresh = join(dir, "first-run.db");
+  const open = () =>
+    new Promise((resolve) => {
+      execFile(process.execPath, [entry, "export"], { env: { ...process.env, RECEIPTS_DB: fresh } }, (error, _out, stderr) =>
+        resolve(error ? stderr.trim() || String(error) : null),
+      );
+    });
+  for (let round = 0; round < 5; round++) {
+    rmSync(fresh, { force: true });
+    const failures = (await Promise.all(Array.from({ length: 8 }, open))).filter(Boolean);
+    assert.deepEqual(failures, [], "every process opening a brand new ledger at once should succeed");
+  }
+  console.log("8 processes opened a new ledger at the same moment, 5 times over, and none fell over");
+}
+
 async function main() {
+  await concurrentFirstRun();
   seed();
   console.log(`seeded ${HISTORY.length} backdated predictions into a throwaway ledger`);
   console.log(`${rule}\nlive session over stdio\n${rule}`);
 
   const client = await connect({ pin: "2026-07-28" });
 
+  // Every successful result is checked against the output schema the server
+  // declared for that tool, nested fields included.
+  const ajv = new Ajv2020({ allErrors: true });
+  const validators = new Map();
+  let checked = 0;
   const call = async (name, args = {}) => {
     const result = await client.callTool({ name, arguments: args });
     show(`${name} ${JSON.stringify(args)}`, `${result.isError ? "[isError] " : ""}${textOf(result)}`);
+    if (!result.isError) {
+      const validate = validators.get(name);
+      assert.ok(validate(result.structuredContent), `${name} broke its output schema: ${ajv.errorsText(validate.errors)}`);
+      checked += 1;
+    }
     return result;
   };
 
@@ -123,6 +154,7 @@ async function main() {
   assert.equal(info.name, "receipts");
   assert.deepEqual(tools.map((t) => t.name), ["predict", "resolve", "list_predictions", "scorecard"]);
   assert.ok(tools.every((t) => t.outputSchema && t.annotations));
+  for (const tool of tools) validators.set(tool.name, ajv.compile(tool.outputSchema));
 
   const certain = await call("predict", {
     claim: "This deploy cannot possibly break anything",
@@ -188,6 +220,9 @@ async function main() {
   const exported = JSON.parse(ledger.contents[0].text);
   show("resources/read receipts://ledger", `${exported.predictions.length} predictions as JSON`);
   assert.equal(exported.predictions.length, HISTORY.length + 2);
+
+  assert.ok(checked >= 9);
+  console.log(`\n${checked} results checked against their declared output schemas`);
 
   await client.close();
 
