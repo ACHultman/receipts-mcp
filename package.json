@@ -37,7 +37,7 @@
     "smoke": "node scripts/smoke-packed.mjs",
     "hero": "node scripts/render-hero.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run e2e && npm run smoke",
-    "pedant": "npx -y --allow-git=root github:ACHultman/mcp-pedant#v0.1.0 --fail-on low -- node dist/index.js",
+    "pedant": "node scripts/pedant.mjs github:ACHultman/mcp-pedant#v0.2.0 --fail-on low --probe-writes",
     "prepare": "npm run build"
   },
   "dependencies": {

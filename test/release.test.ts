@@ -22,4 +22,18 @@ describe("release metadata", () => {
     expect(pins.length).toBeGreaterThan(0);
     expect(new Set(pins)).toEqual(new Set([`v${manifest.version}`]));
   });
+
+  it("audits with the same mcp-pedant release and flags in CI and in `npm run pedant`", () => {
+    // Dependabot moves the pin in the workflow. It cannot see the one in a script string.
+    const ci = read(".github/workflows/ci.yml");
+    const script = (JSON.parse(read("package.json")) as { scripts: { pedant: string } }).scripts.pedant;
+    const inCi = /ACHultman\/mcp-pedant@[0-9a-f]{40} # (v\d+\.\d+\.\d+)\n/.exec(ci)?.[1];
+    const inScript = /ACHultman\/mcp-pedant#(v\d+\.\d+\.\d+) /.exec(script)?.[1];
+    expect(inCi).toBeTruthy();
+    expect(inScript).toBe(inCi);
+    // The server has write tools, so both have to probe them.
+    expect(ci).toMatch(/args: --probe-writes\n/);
+    expect(ci).toMatch(/fail-on: low\n/);
+    expect(script).toContain("--fail-on low --probe-writes");
+  });
 });
