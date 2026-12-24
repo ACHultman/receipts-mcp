@@ -176,4 +176,28 @@ describe("the process", () => {
     for (const text of lines) expect(JSON.parse(text)).toMatchObject({ jsonrpc: "2.0" });
     expect(stderr).toContain(`receipts: ledger at ${db}`);
   });
+
+  // Windows has no signals to deliver: kill() there ends the process outright.
+  it.skipIf(process.platform === "win32").each(["SIGTERM", "SIGINT"] as const)(
+    "closes the ledger and exits 0 on %s instead of dying mid-flight",
+    async (signal) => {
+      const child = spawn(process.execPath, [BIN], { env: env(), stdio: ["pipe", "pipe", "pipe"] });
+      let stderr = "";
+      child.stderr.setEncoding("utf8").on("data", (chunk: string) => (stderr += chunk));
+      child.stdin.write(
+        `${JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "raw", version: "0" } },
+        })}\n`,
+      );
+      await once(child.stdout, "data");
+      child.kill(signal);
+      const [code, killedBy] = (await once(child, "exit")) as [number | null, NodeJS.Signals | null];
+      // An unhandled signal reports code null and the signal's name.
+      expect({ code, killedBy }).toEqual({ code: 0, killedBy: null });
+      expect(stderr).toContain(`receipts: ledger closed on ${signal}`);
+    },
+  );
 });

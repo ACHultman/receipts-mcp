@@ -249,3 +249,13 @@ describe("Store on disk", () => {
     rmSync(path);
   });
 });
+
+describe("closing", () => {
+  it("can be asked twice, because shutdown paths overlap", () => {
+    const store = new Store(":memory:");
+    store.close();
+    expect(() => {
+      store.close();
+    }).not.toThrow();
+  });
+});

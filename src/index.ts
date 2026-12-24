@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { readFileSync } from "node:fs";
+import { readFileSync, writeSync } from "node:fs";
 
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 
@@ -82,13 +82,40 @@ function main(): void {
   const release = version();
   // serveStdio reads the client's opening message and serves whichever
   // protocol era it speaks: the 2025 initialize handshake or 2026-07-28.
-  serveStdio(() => createServer({ store, version: release }), {
+  // It also closes when stdin does, which is how a client says goodbye.
+  const handle = serveStdio(() => createServer({ store, version: release }), {
     onerror: (error) => {
       console.error(`receipts: ${error.message}`);
     },
   });
   // stdout belongs to the protocol; anything for humans goes to stderr.
   console.error(`receipts: ledger at ${path}`);
+
+  // However the process ends, the ledger is closed first, so SQLite gives up
+  // its lock on the file itself instead of leaving that to the OS.
+  process.once("exit", () => {
+    store.close();
+  });
+  // Without a handler, SIGINT and SIGTERM kill the process where it stands
+  // and the "exit" event above never fires. Handlers run between calls, never
+  // inside one: every write is a synchronous transaction.
+  for (const signal of ["SIGINT", "SIGTERM"] as const) {
+    process.once(signal, () => {
+      void handle
+        .close()
+        .catch(() => undefined)
+        .finally(() => {
+          store.close();
+          try {
+            // Synchronous, so the line is out before the process is.
+            writeSync(2, `receipts: ledger closed on ${signal}\n`);
+          } catch {
+            // Nobody is reading stderr. That is fine.
+          }
+          process.exit(0);
+        });
+    });
+  }
 }
 
 try {

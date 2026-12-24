@@ -282,8 +282,9 @@ export class Store {
     return this.#db.prepare(`${SELECT} ORDER BY p.id ASC`).all().map(toPrediction);
   }
 
+  /** Safe to call more than once: shutdown paths overlap. */
   close(): void {
-    this.#db.close();
+    if (this.#db.isOpen) this.#db.close();
   }
 }
 
