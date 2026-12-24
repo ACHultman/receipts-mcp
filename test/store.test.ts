@@ -31,6 +31,23 @@ describe("defaultDbPath", () => {
     );
   });
 
+  it("expands a leading ~ in RECEIPTS_DB, since client configs do not go through a shell", () => {
+    expect(defaultDbPath({ RECEIPTS_DB: "~/notes/ledger.db" }, "linux", "/home/a")).toBe(
+      join("/home/a", "notes", "ledger.db"),
+    );
+    expect(defaultDbPath({ RECEIPTS_DB: "~\\ledger.db" }, "win32", "C:\\Users\\a")).toBe(
+      join("C:\\Users\\a", "ledger.db"),
+    );
+    expect(defaultDbPath({ RECEIPTS_DB: "~other/ledger.db" }, "linux", "/home/a")).toBe("~other/ledger.db");
+  });
+
+  it("ignores an empty or relative XDG_DATA_HOME, as the XDG spec says to", () => {
+    const fallback = join("/home/a", ".local", "share", "receipts", "ledger.db");
+    expect(defaultDbPath({ XDG_DATA_HOME: "" }, "linux", "/home/a")).toBe(fallback);
+    expect(defaultDbPath({ XDG_DATA_HOME: "data" }, "linux", "/home/a")).toBe(fallback);
+    expect(defaultDbPath({ RECEIPTS_DB: "", XDG_DATA_HOME: "" }, "linux", "/home/a")).toBe(fallback);
+  });
+
   it("falls back to ~/.local/share", () => {
     expect(defaultDbPath({}, "darwin", "/Users/a")).toBe(
       join("/Users/a", ".local", "share", "receipts", "ledger.db"),
