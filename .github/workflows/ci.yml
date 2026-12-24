@@ -16,6 +16,7 @@ jobs:
   check:
     name: Node ${{ matrix.node }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
     strategy:
       fail-fast: false
       matrix:
@@ -39,3 +40,56 @@ jobs:
       - run: npm run build
       - name: End to end over stdio
         run: npm run e2e
+
+  pedant:
+    name: mcp-pedant audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      # npm ci runs the prepare script, which is the build.
+      - run: npm ci
+      # My own reviewer, pinned so its rules hold still. --probe-writes sends
+      # predict and resolve arguments their schemas reject; nothing valid is
+      # written, and the ledger is a throwaway file anyway.
+      - run: echo "RECEIPTS_DB=$RUNNER_TEMP/pedant-ledger.db" >> "$GITHUB_ENV"
+      - uses: ACHultman/mcp-pedant@4198c76f6935b5c3ed2d9c7daff56d0f63a1bf3d # v0.1.0
+        with:
+          target: node dist/index.js
+          fail-on: low
+          args: --probe-writes
+
+  install:
+    # GitHub is the only place this is published, so the install path is
+    # tested the way a user hits it: npx, a git spec, a cold cache.
+    name: Install from git, npm ${{ matrix.npm }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        npm: [10, 11, 12]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm install -g npm@${{ matrix.npm }}
+      - name: npx from a git spec with an empty cache
+        shell: bash
+        env:
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          want=$(node -p "require('./package.json').version")
+          cd "$RUNNER_TEMP"
+          # A short SHA, because npm 10 cannot pack a git spec pinned to a
+          # full 40-character one. --allow-git=root is what npm 12 requires;
+          # 10 and 11 accept and ignore it.
+          got=$(npx -y --allow-git=root --cache "$RUNNER_TEMP/npm-cache" \
+            "github:${GITHUB_REPOSITORY}#${SHA:0:12}" --version)
+          echo "npm $(npm --version) installed $got, expected $want"
+          test "$got" = "$want"

@@ -1,6 +1,7 @@
 {
   "name": "receipts-mcp",
   "version": "0.1.0",
+  "mcpName": "io.github.ACHultman/receipts-mcp",
   "description": "A prediction ledger for you and your AI. Log forecasts with a probability, resolve them later, get a calibration scorecard. MCP server, local SQLite, no network.",
   "license": "MIT",
   "author": "Adam Hultman",
@@ -34,6 +35,7 @@
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run e2e",
+    "pedant": "npx -y --allow-git=root github:ACHultman/mcp-pedant#v0.1.0 --fail-on low -- node dist/index.js",
     "prepare": "npm run build"
   },
   "dependencies": {
