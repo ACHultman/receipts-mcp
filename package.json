@@ -35,8 +35,9 @@
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
     "smoke": "node scripts/smoke-packed.mjs",
+    "validate:server-json": "node scripts/validate-server-json.mjs",
     "hero": "node scripts/render-hero.mjs",
-    "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run e2e && npm run smoke",
+    "check": "npm run lint && npm run typecheck && npm run validate:server-json && npm test && npm run build && npm run e2e && npm run smoke",
     "pedant": "node scripts/pedant.mjs github:ACHultman/mcp-pedant#v0.2.0 --fail-on low --probe-writes",
     "prepare": "npm run build"
   },
@@ -49,6 +50,7 @@
     "@modelcontextprotocol/client": "^2.6.0",
     "@types/node": "^22.19.0",
     "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
     "eslint": "^10.17.0",
     "fast-check": "^5.0.1",
     "typescript": "^6.0.3",

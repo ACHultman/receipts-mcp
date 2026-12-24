@@ -1,4 +1,9 @@
-import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+
 import { describe, expect, it } from "vitest";
 
 const read = (name: string) => readFileSync(new URL(`../${name}`, import.meta.url), "utf8");
@@ -35,5 +40,31 @@ describe("release metadata", () => {
     expect(ci).toMatch(/args: --probe-writes\n/);
     expect(ci).toMatch(/fail-on: low\n/);
     expect(script).toContain("--fail-on low --probe-writes");
+  });
+});
+
+describe("scripts/validate-server-json.mjs", () => {
+  const script = fileURLToPath(new URL("../scripts/validate-server-json.mjs", import.meta.url));
+  const validate = (file: string) => spawnSync(process.execPath, [script, file], { encoding: "utf8" });
+
+  it("accepts the committed server.json", () => {
+    const result = validate(fileURLToPath(new URL("../server.json", import.meta.url)));
+    expect(result.stderr).toBe("");
+    expect(result.status).toBe(0);
+  });
+
+  it("refuses one the registry would, and says where", () => {
+    const dir = mkdtempSync(join(tmpdir(), "receipts-server-json-"));
+    try {
+      const file = join(dir, "server.json");
+      const broken = { ...(JSON.parse(read("server.json")) as Record<string, unknown>), name: "not a registry name", version: 1 };
+      writeFileSync(file, JSON.stringify(broken));
+      const result = validate(file);
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/\/name must match pattern/);
+      expect(result.stderr).toMatch(/\/version must be string/);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

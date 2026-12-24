@@ -36,6 +36,8 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - name: server.json is valid against the MCP Registry schema
+        run: npm run validate:server-json
       - run: npm test
       - run: npm run build
       - name: End to end over stdio
