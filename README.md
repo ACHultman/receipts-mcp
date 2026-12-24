@@ -4,6 +4,13 @@
 
 A prediction ledger for you and your AI, as an MCP server.
 
+<picture>
+  <source media="(prefers-color-scheme: dark) and (max-width: 640px)" srcset=".github/readme/hero-dark-narrow.svg">
+  <source media="(prefers-color-scheme: dark)" srcset=".github/readme/hero-dark.svg">
+  <source media="(max-width: 640px)" srcset=".github/readme/hero-light-narrow.svg">
+  <img src=".github/readme/hero-light.svg" width="836" alt="A session with the receipts MCP server. A prediction is logged at 90 percent. Then the scorecard: 15 resolved predictions, a Brier score of 0.315 against 0.250 for always saying 50 percent, and a calibration table of what was said against what happened. Four rows say too few to say. The 90 to 100 percent row came true 6 times out of 10 and is marked overconfident. The model's predictions are scored separately below, with a Brier score of 0.164.">
+</picture>
+
 Engineers make confident forecasts all day. "This migration will take two days." "That flaky test is a race condition, 90%." "Nobody will notice if we ship Friday." Then nobody checks. With `receipts` connected, those claims get written down with a probability and a date. Later you mark them true or false, and the server keeps score: a Brier score, a calibration table, and a list of what is overdue. The model's own predictions go in the same ledger and are scored separately from yours, which is half the fun.
 
 I built it because I have been wrong at 90% confidence often enough to want the exact figure.

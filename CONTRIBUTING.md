@@ -44,3 +44,7 @@ The version (`receipts-mcp --version`), Node version, operating system, the MCP 
 ## Releasing
 
 Bump `version` in `package.json` and `server.json`, move the "Unreleased" notes in `CHANGELOG.md` under the new version, and update the pinned tag in the README. `test/release.test.ts` fails if those disagree. Then tag `vX.Y.Z` on `main` and publish a GitHub Release from the changelog entry.
+
+## The README picture
+
+The terminal picture at the top of the README is drawn from real output by `scripts/render-hero.mjs`. If you change what the tool prints, run `npm run build && npm run hero`, look at the four files in `.github/readme/`, and commit them. The session it draws is seeded relative to today, so the dates change daily and it is not checked in CI. The header of the script says what is cut and what styling is added.
